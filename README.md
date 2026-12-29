@@ -165,5 +165,5 @@ The idea of rate-limiting exits is not new, and these projects shaped this one:
 
 ## About
 
-Built by [Enes Gençoğlu](https://github.com/TRbash0), a security researcher, with Claude Code, which wrote most of the
-code and the text. MIT licensed. If you find a hole, please [report it](SECURITY.md).
+Created by security researcher [Enes Gençoğlu](https://github.com/TRbash0), with the text portion written using Claude Code.
+Licensed under the MIT license. If you discover a vulnerability, please [report it](SECURITY.md).
