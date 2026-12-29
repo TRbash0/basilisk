@@ -1,0 +1,29 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: watcher/go.mod, cache: false }
+      - name: Build the watcher
+        working-directory: watcher
+        env: { CGO_ENABLED: "0" }
+        run: |
+          mkdir ../release
+          for target in linux/amd64 linux/arm64 darwin/arm64; do
+            export GOOS=${target%/*} GOARCH=${target#*/}
+            go build -trimpath -ldflags="-s -w" -o "../release/basilisk-watch-$GOOS-$GOARCH" ./cmd/basilisk-watch
+          done
+          cd ../release && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "$GITHUB_REF_NAME" release/* --title "Basilisk $GITHUB_REF_NAME" --notes-file CHANGELOG.md

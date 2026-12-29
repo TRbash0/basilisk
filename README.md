@@ -17,6 +17,11 @@ If it was a theft, that time is enough to take the money back.
 The same accounting bug, used to steal from a vault with 10,000 tokens. The limit is 10% per day and the delay is
 one day. Every number comes from [`Attacks.t.sol`](contracts/test/Attacks.t.sol).
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/theft-dark.svg">
+  <img src="docs/img/theft-light.svg" width="760" alt="Tokens the thief holds after the attack. Without Basilisk all 10,000 at once. With Basilisk 1,000. If nobody reacts, the rest follows after 24 hours.">
+</picture>
+
 | | Stolen for good |
 |---|---|
 | No Basilisk | 10,000 (everything, in one transaction) |
@@ -25,6 +30,27 @@ one day. Every number comes from [`Attacks.t.sol`](contracts/test/Attacks.t.sol)
 | Basilisk, and nobody reacts | 10,000 (one day later) |
 
 The last row matters. Basilisk buys time. Somebody still has to use it, and that is what the watcher is for.
+
+## See it happen
+
+`npm run demo` plays the whole story on a local throwaway chain, with the real contracts and the real watcher:
+
+```text
+1. Mallory creates shares and redeems them for everything in the vault.
+   paid at once     1,000
+   in quarantine    9,000
+
+2. The watcher sees it and says what to do.
+   CRITICAL claim 1: 9,000 (90.0% of the balance) waits for 0x90f7… until 2027-01-17 08:00 UTC; above the limit. Guardian: hold(1)
+
+3. The guardian holds the claim. The owner claws it back.
+   in the vault     9,000
+
+4. A month later Mallory tries to collect the claim.
+   refused, it is settled
+
+Stolen for good: 1,000 of 10,000. Without Basilisk: all of it.
+```
 
 ## How an exit works
 
@@ -90,14 +116,14 @@ You need [Foundry](https://getfoundry.sh), Node 22.18 or newer, Go 1.24 and Rust
 
 ```bash
 git clone --recurse-submodules https://github.com/TRbash0/basilisk && cd basilisk
+forge build && npm ci && npm run build       # once, before the rest
+npm run demo                                 # the story above
+npm run e2e                                  # the same as a test, with the SDK and the verifier
 forge test                                   # contracts
-npm ci && npm run build && npm test          # SDK and verifier
+npm test                                     # SDK and verifier
 (cd watcher && go test ./...)                # watcher
 (cd crates/meter && cargo test)              # Rust crate
-npm run e2e                                  # all of it together, on a local throwaway chain
 ```
-
-The last one deploys everything on a local chain, robs the vault, waits for the alarm, and gets the money back.
 
 ## How it was tested
 

@@ -82,15 +82,17 @@ def copy_project(target):
 
 
 def try_mutant(mutant):
+    """Works in a temporary copy, so that neither the sources nor the build in this directory change."""
     name, file, old, new = mutant
     with tempfile.TemporaryDirectory(prefix="basilisk-mutant-", ignore_cleanup_errors=True) as tmp:
         target = Path(tmp)
         copy_project(target)
-        path = target / file
-        text = path.read_text(encoding="utf-8")
-        if text.count(old) != 1:
-            return name, f"NOT APPLIED ({text.count(old)} matches)"
-        path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+        if file:
+            path = target / file
+            text = path.read_text(encoding="utf-8")
+            if text.count(old) != 1:
+                return name, f"NOT APPLIED ({text.count(old)} matches)"
+            path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
         result = test(target)
         if "Compiler run failed" in result.stdout + result.stderr:
             return name, "DOES NOT COMPILE"
@@ -99,7 +101,7 @@ def try_mutant(mutant):
 
 if __name__ == "__main__":
     workers = int(sys.argv[1]) if len(sys.argv) > 1 else 4
-    if test(ROOT).returncode != 0:
+    if try_mutant(("no change", None, None, None))[1] != "SURVIVED":
         sys.exit("the test suite must pass before it can be tested")
     print(f"{len(MUTANTS)} mutants, {workers} at a time", flush=True)
     with ThreadPoolExecutor(workers) as pool:
