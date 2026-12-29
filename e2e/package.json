@@ -1,0 +1,8 @@
+{
+  "name": "@basilisk/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test --test-timeout=120000 e2e.test.ts" },
+  "dependencies": { "@basilisk/sdk": "0.1.0", "@basilisk/verify": "0.1.0", "viem": "^2.40.0" }
+}

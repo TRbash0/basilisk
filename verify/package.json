@@ -1,0 +1,14 @@
+{
+  "name": "@basilisk/verify",
+  "version": "0.1.0",
+  "description": "Is the code on chain the code in this repository? Compares deployed bytecode with a build artifact.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "basilisk-verify": "dist/cli.js" },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": { "viem": "^2.40.0" }
+}

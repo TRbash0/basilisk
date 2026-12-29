@@ -1,0 +1,14 @@
+{
+  "name": "@basilisk/sdk",
+  "version": "0.1.0",
+  "description": "Read a Basilisk instance and predict what an exit will do before you send it.",
+  "license": "MIT",
+  "type": "module",
+  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "dependencies": { "viem": "^2.40.0" }
+}

@@ -1,0 +1,38 @@
+[profile.default]
+src = "contracts/src"
+test = "contracts/test"
+script = "contracts/script"
+out = "out"
+libs = ["lib"]
+solc = "0.8.28"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 10_000
+auto_detect_remappings = false
+remappings = [
+  "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+  "forge-std/=lib/forge-std/src/",
+]
+fs_permissions = [{ access = "read", path = "./spec" }]
+no_match_contract = "GasReport"
+
+# FOUNDRY_PROFILE=gas forge test    writes snapshots/GasReport.json, with every call as its own transaction
+[profile.gas]
+isolate = true
+no_match_contract = "NothingToSkip"
+match_contract = "GasReport"
+
+[fuzz]
+runs = 512
+
+[invariant]
+runs = 64
+depth = 100
+fail_on_revert = true
+
+[fmt]
+line_length = 110
+
+[lint]
+# Every narrowing cast in this code is bounded by construction; the comments next to them say why.
+exclude_lints = ["unsafe-typecast", "asm-keccak256", "block-timestamp"]

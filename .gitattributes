@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.json linguist-generated=false
+spec/vectors.json linguist-generated=true
+sdk/src/abi.ts linguist-generated=true

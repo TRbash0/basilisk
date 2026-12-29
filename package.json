@@ -1,0 +1,17 @@
+{
+  "name": "basilisk-workspace",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "workspaces": ["sdk", "verify", "e2e"],
+  "scripts": {
+    "sync": "node scripts/sync-abi.mjs",
+    "build": "npm run build -w sdk -w verify",
+    "test": "npm test -w sdk -w verify",
+    "e2e": "npm test -w e2e"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

@@ -1,0 +1,14 @@
+[package]
+name = "basilisk-meter"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+license = "MIT"
+description = "The Basilisk exit limiter as a no_std crate, for Solana and CosmWasm programs"
+repository = "https://github.com/TRbash0/basilisk"
+
+[dependencies]
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
