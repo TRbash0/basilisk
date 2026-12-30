@@ -87,21 +87,39 @@ contract AttackTest is BaseTest {
         assertEq(token.balanceOf(address(attacker)), BURST);
     }
 
-    /// A flash loan cannot use up the limit to make everybody else wait.
-    function test_flashLoan_cannotBlockOthers() public {
+    /// Using up the limit makes everybody else wait. Borrowed money cannot do that. Money of one's own can, for
+    /// little more than gas: put in as much as the limit, take it out again, and repeat that every hour.
+    /// forge-config: default.isolate = true
+    function test_usingUpTheLimit_costsTheOthersTimeNotMoney() public {
+        uint256 start = vm.snapshotState();
         FlashLender lender = new FlashLender(token);
         token.mint(address(lender), 1_000_000e18);
         FlashAttacker griefer = new FlashAttacker(token, vault, lender, false);
         token.mint(address(griefer), 1); // the vault rounds one unit in its own favour
         griefer.run(500_000e18);
         assertEq(_withdraw(alice, BURST), BURST);
+        vm.revertToState(start);
+
+        for (uint256 i; i < 48; ++i) {
+            _deposit(bob, BURST);
+            assertEq(_withdraw(bob, BURST), BURST, "bob never has to wait");
+            skip(1 hours);
+            (uint256 left,) = basilisk.quote(address(token), alice, type(uint128).max);
+            assertLt(left, BURST / 20, "less than a twentieth of the limit is left for the others");
+        }
+        assertLt(_withdraw(alice, 500e18), BURST / 20);
+        skip(1 days);
+        basilisk.release(1);
+        assertEq(token.balanceOf(alice), 500e18);
     }
 
-    /// Deposit nine times the vault, then steal: the limit still follows the old balance.
+    /// Nine times the vault is deposited right before the theft, in the same second: the limit still follows the
+    /// old balance. That also holds when the deposit belongs to somebody else and the thief waited for it.
+    /// forge-config: default.isolate = true
     function test_inflateThenDrain_doesNotRaiseTheLoss() public {
-        _deposit(mallory, 90_000e18);
+        _deposit(bob, 90_000e18);
         _drain();
-        assertEq(token.balanceOf(mallory), 91_000e18, "own money back plus one burst");
+        assertEq(token.balanceOf(mallory), BURST);
     }
 
     /// Wait until the deposit counts as normal balance, then steal with a second account. More can leave at

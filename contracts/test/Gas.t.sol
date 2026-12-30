@@ -16,8 +16,11 @@ contract GasReport is BaseTest {
         token.approve(address(plain), TVL);
         plain.deposit(TVL, alice);
 
+        vault.withdraw(1e18, alice, alice); // the first one of all fills an empty storage slot, for 17,100 gas more
+
         plain.withdraw(100e18, alice, alice);
         vm.snapshotGasLastCall("1 plain vault");
+        skip(1 hours); // the meter has to catch up, as it usually does
         vault.withdraw(100e18, alice, alice);
         vm.snapshotGasLastCall("2 guarded, within the limit");
         vm.stopPrank();
@@ -25,8 +28,10 @@ contract GasReport is BaseTest {
         bytes memory sharePrice = abi.encodeCall(IERC4626.convertToAssets, (1e18));
         _addGaze(address(new DriftGaze(address(vault), sharePrice, 100, 50)));
         vm.startPrank(alice);
+        skip(1 hours);
         vault.withdraw(100e18, alice, alice);
         vm.snapshotGasLastCall("3 guarded, with a gaze");
+        skip(1 hours);
         vault.withdraw(5_000e18, alice, alice);
         vm.snapshotGasLastCall("4 guarded, with a gaze and a delayed part");
         vm.stopPrank();

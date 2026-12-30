@@ -226,10 +226,11 @@ contract InvariantTest is BaseTest {
         }
     }
 
-    /// 5. The slow balance never runs ahead of the real one.
+    /// 5. The slow balance never runs ahead of the real one, and no transaction finds more than one full bucket.
     function invariant_anchorStaysBelowTracked() public view {
         Meter.State memory s = basilisk.meterOf(address(token));
         assertLe(s.anchor, s.tracked);
         assertLe(s.tracked, token.balanceOf(address(vault)));
+        assertLe(s.level, Meter.capacity(basilisk.configOf(address(token)), s.anchor));
     }
 }

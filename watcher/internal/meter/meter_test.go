@@ -67,6 +67,8 @@ func TestVectors(t *testing.T) {
 					next := configs[amount.Uint64()]
 					err = s.Reconfigure(cfg, next, now)
 					cfg = next
+				case 5:
+					s.Settle(cfg)
 				}
 				if err != nil {
 					t.Fatalf("step %d: %v", i/8, err)

@@ -6,6 +6,8 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
+import {SlotDerivation} from "@openzeppelin/contracts/utils/SlotDerivation.sol";
+import {TransientSlot} from "@openzeppelin/contracts/utils/TransientSlot.sol";
 
 import {IBasilisk} from "./interfaces/IBasilisk.sol";
 import {IGaze} from "./interfaces/IGaze.sol";
@@ -27,6 +29,8 @@ import {Meter} from "./Meter.sol";
 contract Basilisk is IBasilisk, Ownable2Step, ReentrancyGuardTransient {
     using Meter for Meter.State;
     using SafeERC20 for IERC20;
+    using SlotDerivation for bytes32;
+    using TransientSlot for *;
 
     enum Membership {
         Unknown,
@@ -70,6 +74,9 @@ contract Basilisk is IBasilisk, Ownable2Step, ReentrancyGuardTransient {
     uint256 public constant GUARDIAN_DELAY = MAX_DELAY + HOLD_TIME;
     uint256 public constant MAX_GAZES = 4;
     uint256 public constant GAZE_GAS = 100_000;
+
+    /// @dev Transient mapping from asset to what its level has above the capacity. It ends with the transaction.
+    bytes32 private constant EXCESS = keccak256("basilisk.excess");
 
     address public guardian;
     bool public isSealed;
@@ -150,9 +157,9 @@ contract Basilisk is IBasilisk, Ownable2Step, ReentrancyGuardTransient {
     function onInflow(address asset, uint256 amount) external {
         if (!_callerIsActive()) return;
         Meter.Config memory cfg = configOf(asset);
-        Meter.State memory s = _meters[asset];
+        Meter.State memory s = _load(asset);
         s.credit(cfg, block.timestamp, amount);
-        _meters[asset] = s;
+        _store(asset, cfg, s);
         emit Inflow(asset, msg.sender, amount);
     }
 
@@ -165,9 +172,9 @@ contract Basilisk is IBasilisk, Ownable2Step, ReentrancyGuardTransient {
         if (!_callerIsActive()) return amount;
         Meter.Config memory cfg = configOf(asset);
         bool calm = _isCalm(asset, to, amount);
-        Meter.State memory s = _meters[asset];
+        Meter.State memory s = _load(asset);
         instant = s.spend(cfg, block.timestamp, amount, calm);
-        _meters[asset] = s;
+        _store(asset, cfg, s);
         emit Outflow(asset, msg.sender, to, instant, amount - instant, calm);
     }
 
@@ -265,9 +272,10 @@ contract Basilisk is IBasilisk, Ownable2Step, ReentrancyGuardTransient {
         if (block.timestamp >= c.releaseAt) revert TooLate(c.releaseAt);
         c.status = Status.ClawedBack;
 
-        Meter.State memory s = _meters[c.asset];
-        s.restore(_configs[c.asset], block.timestamp, c.amount);
-        _meters[c.asset] = s;
+        Meter.Config memory cfg = _configs[c.asset];
+        Meter.State memory s = _load(c.asset);
+        s.restore(cfg, block.timestamp, c.amount);
+        _store(c.asset, cfg, s);
 
         emit ClawedBack(id, c.source, c.amount);
         _pay(c.asset, c.source, c.amount);
@@ -281,18 +289,18 @@ contract Basilisk is IBasilisk, Ownable2Step, ReentrancyGuardTransient {
         ) revert BadConfig();
 
         Meter.Config memory old = _configs[asset];
+        Meter.State memory s;
         if (old.window == 0) {
-            _meters[asset] =
-                Meter.State({level: cfg.floor, anchor: 0, tracked: 0, updatedAt: uint40(block.timestamp)});
+            s = Meter.State({level: cfg.floor, anchor: 0, tracked: 0, updatedAt: uint40(block.timestamp)});
         } else {
             bool stricter = cfg.floor <= old.floor && cfg.limitBps <= old.limitBps && cfg.window >= old.window
                 && cfg.delay >= old.delay;
             if (!stricter && !_isDue(CHANGE_DELAY, true)) return;
-            Meter.State memory s = _meters[asset];
+            s = _load(asset);
             s.reconfigure(old, cfg, block.timestamp);
-            _meters[asset] = s;
         }
         _configs[asset] = cfg;
+        _store(asset, cfg, s);
         emit ConfigSet(asset, cfg.floor, cfg.limitBps, cfg.window, cfg.delay);
     }
 
@@ -339,12 +347,13 @@ contract Basilisk is IBasilisk, Ownable2Step, ReentrancyGuardTransient {
     function seed(address asset, uint128 balance) external onlyOwner {
         if (isSealed) revert AlreadySealed();
         Meter.Config memory cfg = configOf(asset);
-        _meters[asset] = Meter.State({
+        Meter.State memory s = Meter.State({
             level: uint128(Meter.capacity(cfg, balance)),
             anchor: balance,
             tracked: balance,
             updatedAt: uint40(block.timestamp)
         });
+        _store(asset, cfg, s);
         emit Seeded(asset, balance);
     }
 
@@ -374,7 +383,7 @@ contract Basilisk is IBasilisk, Ownable2Step, ReentrancyGuardTransient {
         returns (uint256 instant, uint256 delayed)
     {
         Meter.Config memory cfg = configOf(asset);
-        Meter.State memory s = _meters[asset];
+        Meter.State memory s = _load(asset);
         instant = s.spend(cfg, block.timestamp, amount, _isCalm(asset, to, amount));
         delayed = amount - instant;
     }
@@ -406,6 +415,17 @@ contract Basilisk is IBasilisk, Ownable2Step, ReentrancyGuardTransient {
     }
 
     // ------------------------------------------------------------------ internals
+
+    function _load(address asset) private view returns (Meter.State memory s) {
+        s = _meters[asset];
+        s.level += uint128(EXCESS.deriveMapping(asset).asUint256().tload());
+    }
+
+    /// @dev What the level has above the capacity stays usable for the rest of this transaction only.
+    function _store(address asset, Meter.Config memory cfg, Meter.State memory s) private {
+        EXCESS.deriveMapping(asset).asUint256().tstore(s.settle(cfg));
+        _meters[asset] = s;
+    }
 
     /// @dev One address holding both keys could claw back honest claims, so neither path may lead there.
     function _transferOwnership(address newOwner) internal override {

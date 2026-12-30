@@ -25,6 +25,7 @@ contract ExitTest is BaseTest {
         vm.expectRevert(abi.encodeWithSelector(Basilisk.TooEarly.selector, c.releaseAt));
         basilisk.release(1);
 
+        deal(address(token), address(vault), 0); // what happens to the vault now does not reach the claim
         vm.warp(c.releaseAt);
         vm.prank(bob); // anyone may trigger it
         basilisk.release(1);
@@ -53,11 +54,14 @@ contract ExitTest is BaseTest {
         assertEq(_withdraw(alice, BURST), BURST, "alice still has the whole limit");
     }
 
+    /// forge-config: default.isolate = true
     function test_aDepositDoesNotRaiseTheLimitAtOnce() public {
         _deposit(bob, 90_000e18);
-        skip(1); // the unused part of the deposit no longer counts
         (uint256 instant,) = basilisk.quote(address(token), bob, type(uint128).max);
-        assertApproxEqAbs(instant, BURST, 0.11e18);
+        assertEq(instant, BURST, "the next transaction finds the old limit");
+        skip(1);
+        (instant,) = basilisk.quote(address(token), bob, type(uint128).max);
+        assertApproxEqAbs(instant, BURST, 0.11e18, "and it grows slowly");
     }
 
     function test_feeOnTransfer_claimIsWhatArrived() public {

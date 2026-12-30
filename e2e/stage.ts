@@ -10,7 +10,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createBasilisk } from "@basilisk/sdk";
-import { createTestClient, http, parseEther, publicActions, walletActions, type Address } from "viem";
+import { createTestClient, http, parseEther, parseGwei, publicActions, walletActions, type Address } from "viem";
 import { foundry } from "viem/chains";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -61,6 +61,20 @@ export async function start(port: number) {
     const receipt = await chain.waitForTransactionReceipt({ hash });
     if (receipt.status !== "success") throw new Error(`${functionName} was reverted`);
   }
+  /** Puts several transactions into one block, in this order. */
+  async function sendTogether(...calls: [Address, Address, any, string, unknown[]][]) {
+    await chain.setAutomine(false);
+    const sent = calls.map(([account, address, abi, functionName, args], i) => {
+      const gasPrice = parseGwei(String(10 * (calls.length - i))); // anvil sorts by it
+      return chain.writeContract({ account, address, abi, functionName, args, chain: foundry, gasPrice });
+    });
+    const hashes = await Promise.all(sent);
+    await chain.mine({ blocks: 1 });
+    await chain.setAutomine(true);
+    const receipts = await Promise.all(hashes.map((hash) => chain.waitForTransactionReceipt({ hash })));
+    const inOrder = receipts.every((r, i) => r.transactionIndex === i && r.blockHash === receipts[0]!.blockHash);
+    if (!inOrder || receipts.some((r) => r.status !== "success")) throw new Error("a transaction was reverted or moved");
+  }
   async function moveTo(timestamp: bigint) {
     await chain.setNextBlockTimestamp({ timestamp });
     await chain.mine({ blocks: 1 });
@@ -95,7 +109,8 @@ export async function start(port: number) {
     await send(owner, basilisk, abi, "seal");
 
     return {
-      ...{ chain, owner, guardian, alice, mallory, token, basilisk, vault, abi, vaultAbi, send, wait, moveTo, stop },
+      ...{ chain, owner, guardian, alice, mallory, token, basilisk, vault, abi, vaultAbi, tokenAbi },
+      ...{ send, sendTogether, wait, moveTo, stop },
       sdk: createBasilisk(chain as any, basilisk),
       balance: (who: Address) =>
         chain.readContract({ address: token, abi: tokenAbi, functionName: "balanceOf", args: [who] }) as Promise<bigint>,

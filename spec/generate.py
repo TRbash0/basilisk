@@ -14,7 +14,7 @@ from meter import Config, State
 
 OUT = Path(__file__).with_name("vectors.json")
 COLUMNS = ["op", "time", "amount", "calm", "instant", "level", "anchor", "tracked"]
-ADVANCE, INFLOW, OUTFLOW, RESTORE, RECONFIGURE = range(5)
+ADVANCE, INFLOW, OUTFLOW, RESTORE, RECONFIGURE, SETTLE = range(6)
 START = 1_800_000_000
 DAY = 86_400
 
@@ -38,6 +38,8 @@ def run(name, configs, steps):
         elif op == RECONFIGURE:
             meter.reconfigure(s, cfg, configs[amount], now)
             cfg = configs[amount]
+        elif op == SETTLE:
+            meter.settle(s, cfg)
         rows += [op, now, amount, int(calm), instant, s.level, s.anchor, s.tracked]
     return {
         "name": name,
@@ -52,19 +54,19 @@ def hand_picked():
     e18 = 10**18
     base = Config(floor=0, limit_bps=1_000, window=DAY)
     small = Config(floor=50, limit_bps=1_000, window=DAY)
-    yield run("same-second round trip leaves the level alone", [base],
+    yield run("a round trip in one transaction leaves the level alone", [base],
               [(INFLOW, 0, 10_000 * e18, True), (ADVANCE, DAY, 0, True), (INFLOW, 0, 90_000 * e18, True),
                (OUTFLOW, 0, 90_000 * e18, True), (OUTFLOW, 0, 5_000 * e18, True)])
-    yield run("a deposit does not raise the limit at once", [base],
+    yield run("a deposit does not raise the limit of the next transaction", [base],
               [(INFLOW, 0, 10_000 * e18, True), (ADVANCE, DAY, 0, True), (INFLOW, 0, 90_000 * e18, True),
-               (OUTFLOW, 1, 10**24, True)])
+               (SETTLE, 0, 0, True), (OUTFLOW, 0, 10**24, True)])
     yield run("suspicion does not use the level", [base],
               [(INFLOW, 0, 1_000, True), (ADVANCE, DAY, 0, True), (OUTFLOW, 0, 500, False),
                (OUTFLOW, 0, 500, True)])
     yield run("outflow above tracked saturates", [small],
               [(INFLOW, 0, 10, True), (OUTFLOW, 5, 25, True), (OUTFLOW, DAY, 100, True), (RESTORE, 7, 100, True)])
     yield run("dust closes the gap only when the wait is long enough", [base],
-              [(INFLOW, 0, 7_199, True), (ADVANCE, 12, 0, True), (ADVANCE, 12, 0, True), (ADVANCE, DAY, 0, True)])
+              [(INFLOW, 0, 7_199, True), (ADVANCE, 12, 0, True), (ADVANCE, DAY, 0, True)])
     yield run("tightening cuts the level in the same second", [base, Config(0, 100, 2 * DAY), base],
               [(INFLOW, 0, 10_000, True), (ADVANCE, DAY, 0, True), (RECONFIGURE, 0, 1, True),
                (OUTFLOW, 0, 5_000, True), (RECONFIGURE, 3_600, 2, True), (OUTFLOW, 0, 5_000, True)])
@@ -84,6 +86,8 @@ def random_history(rng, index):
     for _ in range(50):
         op = rng.choices([ADVANCE, INFLOW, OUTFLOW, RESTORE, RECONFIGURE], [2, 4, 6, 1, 1])[0]
         wait = rng.choice([0, 0, 1, 12, rng.randrange(1, 7_200), rng.randrange(1, 40 * DAY)])
+        if op == ADVANCE and wait == 0:
+            op = SETTLE  # nothing would happen otherwise
         amount = rng.randrange(3) if op == RECONFIGURE else rng.randrange(0, 5_000) * scale + rng.randrange(1_000)
         steps.append((op, wait, amount, rng.random() < 0.85))
     return run(f"random {index}", configs, steps)

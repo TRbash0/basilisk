@@ -39,10 +39,12 @@ contract ConformanceTest is Test {
                 instant = s.spend(cfg, time, amount, steps[k + 3] == 1);
             } else if (op == 3) {
                 s.restore(cfg, time, amount);
-            } else {
+            } else if (op == 4) {
                 Meter.Config memory next = _config(json, i, amount);
                 s.reconfigure(cfg, next, time);
                 cfg = next;
+            } else {
+                s.settle(cfg);
             }
             string memory where = string.concat("case ", vm.toString(i), " step ", vm.toString(k / 8));
             assertEq(instant, steps[k + 4], where);

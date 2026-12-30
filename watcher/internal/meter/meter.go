@@ -56,6 +56,7 @@ func (s *State) Advance(cfg Config, now uint64) error {
 	return nil
 }
 
+// Credit records an inflow. The level may be above the capacity until the transaction ends; see Settle.
 func (s *State) Credit(cfg Config, now uint64, amount *big.Int) error {
 	if err := s.Advance(cfg, now); err != nil {
 		return err
@@ -63,6 +64,11 @@ func (s *State) Credit(cfg Config, now uint64, amount *big.Int) error {
 	s.Tracked = new(big.Int).Add(s.Tracked, amount)
 	s.Level = new(big.Int).Add(s.Level, amount)
 	return nil
+}
+
+// Settle ends a transaction: it cuts the level back to a full bucket.
+func (s *State) Settle(cfg Config) {
+	s.Level = minimum(s.Level, cfg.Capacity(s.Anchor))
 }
 
 // Spend returns the part of the outflow that may leave now.
@@ -92,7 +98,7 @@ func (s *State) Reconfigure(old, next Config, now uint64) error {
 	if err := s.Advance(old, now); err != nil {
 		return err
 	}
-	s.Level = minimum(s.Level, next.Capacity(s.Anchor))
+	s.Settle(next)
 	return nil
 }
 

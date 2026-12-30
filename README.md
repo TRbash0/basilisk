@@ -102,7 +102,7 @@ contract MyVault is ERC4626, BasiliskGuarded {
 ```
 
 [`GuardedVault.sol`](contracts/src/examples/GuardedVault.sol) is the complete version, with allowances and a
-reentrancy guard. On the normal path the guard adds about 29,000 gas to a withdrawal, or 49,000 with one gaze
+reentrancy guard. On the normal path the guard adds about 30,000 gas to a withdrawal, or 51,000 with one gaze
 ([measurements](snapshots/GasReport.json)).
 
 A **gaze** is a small contract that answers one question: does this look right? Three are included.

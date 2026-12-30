@@ -55,6 +55,7 @@ fn vectors() {
                     meter.reconfigure(&cfg, &next, now).unwrap();
                     cfg = next;
                 }
+                5 => meter.settle(&cfg),
                 _ => panic!("unknown operation {op}"),
             }
             assert_eq!(

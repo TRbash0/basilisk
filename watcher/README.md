@@ -18,7 +18,7 @@ go run ./cmd/basilisk-watch -rpc "$RPC_URL" -address 0xBasilisk -from <deploymen
 | `loosening-announced` | critical | The limits will be weakened. The message names the change to cancel. |
 | `missing-quarantine` | critical | The protocol was told to delay an amount and kept it. Its integration is broken or bypassed. |
 | `meter-mismatch`, `state-mismatch` | critical | The contract does not follow the published rules. |
-| `limit-nearly-used` | warning | Less than a quarter of the limit is left. |
+| `limit-nearly-used` | warning | Less than a quarter of the limit is left. The message names who got the most within the window: one large account, or a run of many. |
 | `frozen`, `held`, `clawed-back`, `redirected`, `owner-change`, `loosening-applied`, `reorganisation` | warning | Somebody used a key, or the chain changed. |
 | `config-set`, `released`, `unheld`, `unfrozen`, `loosening-cancelled` | info | For the record. |
 

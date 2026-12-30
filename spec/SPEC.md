@@ -29,7 +29,7 @@ A new meter has `level = floor`, `anchor = 0` and `tracked = 0`.
 
 ## Operations
 
-Every operation starts with `advance`.
+Every operation except `settle` starts with `advance`.
 
 **advance(now).** Let `t = min(now - updatedAt, window)`. If `t = 0`, nothing changes. Otherwise, in this order:
 
@@ -37,8 +37,11 @@ Every operation starts with `advance`.
     level     = min(capacity(anchor), level + capacity(anchor) * t / window)
     updatedAt = now
 
-**inflow(x).** `tracked += x` and `level += x`. The level may now be above the capacity. The next `advance` with
-`t > 0` cuts it back.
+**inflow(x).** `tracked += x` and `level += x`. The level may now be above the capacity, until the transaction ends.
+
+**settle.** Ends a transaction: `level = min(level, capacity(anchor))`. A contract is not told when that happens. The
+Solidity version therefore settles in every call and keeps the difference in transient storage, which ends with the
+transaction.
 
 **outflow(x, calm).** `instant = min(x, level)` if calm, otherwise 0. Then `level -= instant`,
 `tracked = max(0, tracked - x)` and `anchor = min(anchor, tracked)`. The result is `instant`; the caller has to
@@ -47,8 +50,7 @@ delay `x - instant`.
 **restore(x).** A delayed amount came back: `tracked += x`. The level does not change, because the amount never
 used it.
 
-**reconfigure(new).** After `advance` with the old parameters, `level = min(level, capacity(anchor))` with the new
-ones.
+**reconfigure(new).** `advance` with the old parameters, then `settle` with the new ones.
 
 ## What follows from this
 
@@ -58,7 +60,8 @@ that period is at most
     level at the start + inflows + C * T / window
 
 because an outflow can only use the level, and only inflows and `advance` raise it. One transaction can take at
-most one full bucket more than it brought in, and any period of one window at most two.
+most one full bucket more than it brought in, because `settle` leaves nothing above a full bucket to the next one. A
+period of one window can take at most two, plus what comes in.
 
 **Splitting is useless.** Within one second, many small exits get exactly as much out as one large exit.
 
@@ -70,8 +73,8 @@ The contract tests check all three on random inputs.
 ## Vector format
 
 `steps` is a flat list of rows with the columns named in the file: operation, time, amount, calm, and the expected
-instant, level, anchor and tracked. The operations are 0 advance, 1 inflow, 2 outflow, 3 restore, 4 reconfigure.
-For 4, the amount is an index into `configs`. Numbers are strings because many are larger than 2^53.
+instant, level, anchor and tracked. The operations are 0 advance, 1 inflow, 2 outflow, 3 restore, 4 reconfigure,
+5 settle. For 4, the amount is an index into `configs`. Numbers are strings because many are larger than 2^53.
 
 Run `python spec/generate.py` after a change to the rules, and `python spec/generate.py --check` to see whether the
 file is current.

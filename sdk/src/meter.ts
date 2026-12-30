@@ -37,9 +37,15 @@ export function advance(s: MeterState, cfg: MeterConfig, now: bigint): MeterStat
   return { level: min(cap, s.level + (cap * elapsed) / cfg.window), anchor, tracked: s.tracked, updatedAt: now };
 }
 
+/** The level may be above the capacity until the transaction ends; see `settle`. */
 export function inflow(s: MeterState, cfg: MeterConfig, now: bigint, amount: bigint): MeterState {
   const a = advance(s, cfg, now);
   return { ...a, tracked: a.tracked + amount, level: a.level + amount };
+}
+
+/** Ends a transaction. What `meterOf` returns is always settled. */
+export function settle(s: MeterState, cfg: MeterConfig): MeterState {
+  return { ...s, level: min(s.level, capacity(cfg, s.anchor)) };
 }
 
 export function outflow(
@@ -65,8 +71,7 @@ export function restore(s: MeterState, cfg: MeterConfig, now: bigint, amount: bi
 }
 
 export function reconfigure(s: MeterState, old: MeterConfig, next: MeterConfig, now: bigint): MeterState {
-  const a = advance(s, old, now);
-  return { ...a, level: min(a.level, capacity(next, a.anchor)) };
+  return settle(advance(s, old, now), next);
 }
 
 /**

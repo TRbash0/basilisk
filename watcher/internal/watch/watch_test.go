@@ -19,6 +19,7 @@ const (
 	token    = "0x00000000000000000000000000000000000000aa"
 	vault    = "0x00000000000000000000000000000000000000bb"
 	thief    = "0x00000000000000000000000000000000000000cc"
+	saver    = "0x00000000000000000000000000000000000000dd"
 	day      = 86_400
 )
 
@@ -62,6 +63,7 @@ func (f *fakeChain) Call(_ context.Context, _, _ string, block uint64) ([]byte, 
 	if block < uint64(len(f.past)) {
 		s = f.past[block]
 	}
+	s.Settle(f.cfg)
 	return words(s.Level, s.Anchor, s.Tracked, new(big.Int).SetUint64(s.UpdatedAt)), f.broken("Call")
 }
 
@@ -101,8 +103,10 @@ func inflow(amount int64) rpc.Log {
 	return logOf([]string{topicInflow, topic(token), topic(vault)}, num(amount))
 }
 
-func outflow(instant, delayed, calm int64) rpc.Log {
-	return logOf([]string{topicOutflow, topic(token), topic(vault), topic(thief)}, num(instant), num(delayed), num(calm))
+func outflow(instant, delayed, calm int64) rpc.Log { return outflowTo(thief, instant, delayed, calm) }
+
+func outflowTo(who string, instant, delayed, calm int64) rpc.Log {
+	return logOf([]string{topicOutflow, topic(token), topic(vault), topic(who)}, num(instant), num(delayed), num(calm))
 }
 
 func quarantined(id string, amount int64) rpc.Log {
@@ -185,6 +189,48 @@ func TestDelayedPartThatNeverArrives(t *testing.T) {
 	must(t, err)
 	alerts := step(t, New(f, instance, 0, 0))
 	expect(t, alerts, "info:config-set", "warning:limit-nearly-used", "critical:missing-quarantine")
+}
+
+func TestNearlyUsedLimitNamesTheLargestTaker(t *testing.T) {
+	f := deployed(t)
+	exit := func(wait uint64, who string, amount int64) {
+		at := f.mine(wait, outflowTo(who, amount, 0, 1))
+		_, err := f.state.Spend(f.cfg, at, num(amount), true)
+		must(t, err)
+	}
+	exit(day, saver, 600) // the largest of all, but out of the window when the limit runs low
+	exit(day, saver, 200)
+	exit(60, thief, 300)
+	w := New(f, instance, 0, 0)
+	expect(t, step(t, w), "info:config-set")
+
+	exit(60, thief, 300)
+	alerts := step(t, w)
+	expect(t, alerts, "warning:limit-nearly-used")
+	if !strings.Contains(alerts[0].Message, thief+" got 75% of what left at once in the last 24h0m0s") {
+		t.Fatalf("got %q", alerts[0].Message)
+	}
+}
+
+// A thief may wait for somebody else's deposit and come right behind it, in the same block. The deposit counts for
+// its own transaction only.
+func TestADepositDoesNotCountForTheNextTransaction(t *testing.T) {
+	for _, c := range []struct {
+		instant int64
+		want    []string
+	}{
+		{1_000, []string{"info:config-set", "warning:limit-nearly-used"}},
+		{5_000, []string{"info:config-set", "critical:meter-mismatch", "warning:limit-nearly-used"}},
+	} {
+		f := deployed(t)
+		at := f.mine(day, inflow(4_000), outflow(c.instant, 0, 1))
+		f.logs[len(f.logs)-1].Tx = "0xbehind"
+		must(t, f.state.Credit(f.cfg, at, num(4_000)))
+		f.state.Settle(f.cfg)
+		_, err := f.state.Spend(f.cfg, at, num(c.instant), true)
+		must(t, err)
+		expect(t, step(t, New(f, instance, 0, 0)), c.want...)
+	}
 }
 
 func TestContractThatBreaksItsOwnRules(t *testing.T) {

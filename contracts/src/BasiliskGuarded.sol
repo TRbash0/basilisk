@@ -20,6 +20,8 @@ abstract contract BasiliskGuarded {
     }
 
     /// @dev Call after tokens arrived: deposits, repayments, and also yield, or the meter underestimates you.
+    /// Until the transaction ends, what came in can leave again at once. If you have a deposit queue or a
+    /// harvest, do not let strangers trigger it.
     function _guardInflow(IERC20 token, uint256 amount) internal {
         basilisk.onInflow(address(token), amount);
     }

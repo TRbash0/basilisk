@@ -14,8 +14,16 @@ import (
 )
 
 type asset struct {
-	cfg   meter.Config
-	state meter.State
+	cfg     meter.Config
+	state   meter.State
+	payouts []payout // within the last window, oldest first
+}
+
+// payout is the part of one exit that left at once.
+type payout struct {
+	at     uint64
+	to     string
+	amount *big.Int
 }
 
 type claim struct {
@@ -37,6 +45,7 @@ type replay struct {
 	assets  map[string]asset
 	claims  map[string]claim
 	touched map[string]bool // assets that changed since the last comparison with the contract
+	tx      string          // transaction of the last log
 	open    []exit
 	openIn  rpc.Log
 	openAt  uint64
@@ -55,8 +64,9 @@ func (r *replay) clone() *replay {
 
 func (r *replay) apply(l rpc.Log, now uint64) ([]Alert, error) {
 	var alerts []Alert
-	if l.Tx != r.openIn.Tx {
-		alerts = r.flush()
+	if l.Tx != r.tx {
+		alerts = r.endTransaction()
+		r.tx = l.Tx
 	}
 	if len(l.Topics) == 0 {
 		return alerts, nil
@@ -118,6 +128,9 @@ func (r *replay) apply(l rpc.Log, now uint64) ([]Alert, error) {
 		if err != nil {
 			return nil, err
 		}
+		if instant.Sign() > 0 {
+			a.payouts = append(recent(a.payouts, a.cfg.Window, now), payout{now, to, instant})
+		}
 		r.set(id, a)
 		if expected.Cmp(instant) != 0 {
 			raise(Critical, "meter-mismatch", id, "the contract let %s leave at once, the rules allow %s", instant, expected)
@@ -127,7 +140,9 @@ func (r *replay) apply(l rpc.Log, now uint64) ([]Alert, error) {
 			r.openIn, r.openAt = l, now
 		}
 		if instant.Sign() > 0 && !wasLow && isLow(a) {
-			raise(Warning, "limit-nearly-used", id, "less than a quarter of the limit is left; larger exits will be delayed")
+			who, part := largest(a.payouts)
+			raise(Warning, "limit-nearly-used", id, "less than a quarter of the limit is left; larger exits will be delayed. "+
+				"%s got %.0f%% of what left at once in the last %s", who, part*100, time.Duration(a.cfg.Window)*time.Second)
 		}
 
 	case topicQuarantined:
@@ -192,9 +207,15 @@ func (r *replay) apply(l rpc.Log, now uint64) ([]Alert, error) {
 	return alerts, e.err
 }
 
-// flush reports exits whose delayed part never reached the quarantine. The protected contract kept the money, or
-// sent it somewhere else: its integration is broken or somebody found a way around it.
-func (r *replay) flush() []Alert {
+// endTransaction settles the meters, because the next transaction finds at most a full bucket. Then it reports
+// exits whose delayed part never reached the quarantine. The protected contract kept the money, or sent it
+// somewhere else: its integration is broken or somebody found a way around it.
+func (r *replay) endTransaction() []Alert {
+	for id := range r.touched {
+		a := r.assets[id]
+		a.state.Settle(a.cfg)
+		r.assets[id] = a
+	}
 	var alerts []Alert
 	for _, x := range r.open {
 		alerts = append(alerts, newAlert(r.openIn, r.openAt, Critical, "missing-quarantine", x.asset,
@@ -220,6 +241,32 @@ func (r *replay) known(id string) (asset, error) {
 func isLow(a asset) bool {
 	quarter := new(big.Int).Rsh(a.cfg.Capacity(a.state.Anchor), 2)
 	return a.state.Level.Cmp(quarter) < 0
+}
+
+// recent drops the payouts that are older than the window.
+func recent(payouts []payout, window, now uint64) []payout {
+	for len(payouts) > 0 && payouts[0].at+window <= now {
+		payouts = payouts[1:]
+	}
+	return payouts
+}
+
+// largest names the recipient with the largest part of the payouts. It tells one large account from a run of many.
+func largest(payouts []payout) (who string, part float64) {
+	total, most, sums := new(big.Int), new(big.Int), map[string]*big.Int{}
+	for _, p := range payouts {
+		if sums[p.to] == nil {
+			sums[p.to] = new(big.Int)
+		}
+		sums[p.to].Add(sums[p.to], p.amount)
+		total.Add(total, p.amount)
+	}
+	for _, p := range payouts { // not over the map: its order is random
+		if sums[p.to].Cmp(most) > 0 {
+			who, most = p.to, sums[p.to]
+		}
+	}
+	return who, share(most, total)
 }
 
 func share(part, whole *big.Int) float64 {

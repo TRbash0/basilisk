@@ -9,6 +9,7 @@ import {
   reconfigure,
   restore,
   secondsUntilInstant,
+  settle,
   type MeterConfig,
   type MeterState,
 } from "../src/meter.ts";
@@ -42,11 +43,11 @@ for (const c of cases) {
       else if (op === 1n) s = inflow(s, cfg, now, amount);
       else if (op === 2n) ({ state: s, instant: out } = outflow(s, cfg, now, amount, calm === 1n));
       else if (op === 3n) s = restore(s, cfg, now, amount);
-      else {
+      else if (op === 4n) {
         const next = configs[Number(amount)]!;
         s = reconfigure(s, cfg, next, now);
         cfg = next;
-      }
+      } else s = settle(s, cfg);
       assert.deepEqual([out, s.level, s.anchor, s.tracked], [instant, level, anchor, tracked], `step ${i / 8}`);
     }
   });

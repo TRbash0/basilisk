@@ -139,7 +139,7 @@ func (w *Watcher) process(ctx context.Context, to uint64) ([]Alert, error) {
 		}
 		alerts = append(alerts, part...)
 	}
-	alerts = append(alerts, next.flush()...)
+	alerts = append(alerts, next.endTransaction()...)
 	w.replay, w.last, w.next = next, end, to+1
 	return alerts, nil
 }

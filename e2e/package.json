@@ -1,6 +1,6 @@
 {
   "name": "@basilisk/e2e",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,8 +8,8 @@
     "demo": "node demo.ts"
   },
   "dependencies": {
-    "@basilisk/sdk": "0.1.0",
-    "@basilisk/verify": "0.1.0",
+    "@basilisk/sdk": "0.2.0",
+    "@basilisk/verify": "0.2.0",
     "viem": "^2.40.0"
   }
 }

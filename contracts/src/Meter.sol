@@ -49,12 +49,19 @@ library Meter {
     }
 
     /// @notice Records an inflow.
-    /// @dev The level may rise above the capacity until the timestamp changes. A deposit and a withdrawal in
-    /// one transaction then cancel out, so a flash loan cannot empty the bucket for everyone else.
+    /// @dev The level may rise above the capacity until the transaction ends. A deposit and a withdrawal in one
+    /// transaction then cancel out, so a flash loan cannot empty the bucket for everyone else.
     function credit(State memory s, Config memory cfg, uint256 time, uint256 amount) internal pure {
         advance(s, cfg, time);
         s.tracked = SafeCast.toUint128(s.tracked + amount);
         s.level = SafeCast.toUint128(s.level + amount);
+    }
+
+    /// @notice Ends a transaction: cuts the level back to the capacity and returns what was above it.
+    /// @dev Without this, a thief who comes right behind a large deposit could leave with all of it.
+    function settle(State memory s, Config memory cfg) internal pure returns (uint256 excess) {
+        uint256 cap = capacity(cfg, s.anchor);
+        if (s.level > cap) (excess, s.level) = (s.level - cap, uint128(cap));
     }
 
     /// @notice Records an outflow and returns the part that may leave now. The rest has to wait.
@@ -78,8 +85,7 @@ library Meter {
     /// @dev Cutting the level here makes a stricter limit work within the same block, not from the next one.
     function reconfigure(State memory s, Config memory old, Config memory cfg, uint256 time) internal pure {
         advance(s, old, time);
-        uint256 cap = capacity(cfg, s.anchor);
-        if (s.level > cap) s.level = uint128(cap);
+        settle(s, cfg);
     }
 
     /// @notice Records a delayed amount that came back. It never used the level, so it does not refill it.

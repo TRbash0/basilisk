@@ -89,8 +89,8 @@ impl Meter {
         Ok(())
     }
 
-    /// Records an inflow. The level may exceed the capacity until the clock moves, so that a deposit and a
-    /// withdrawal in one transaction cancel out.
+    /// Records an inflow. The level may exceed the capacity until [`settle`](Self::settle), so that a deposit and
+    /// a withdrawal in one transaction cancel out.
     pub fn credit(&mut self, cfg: &Config, now: u64, amount: u128) -> Result<(), Error> {
         let mut next = *self;
         next.advance(cfg, now)?;
@@ -98,6 +98,15 @@ impl Meter {
         next.level = next.level.checked_add(amount).ok_or(Error::Overflow)?;
         *self = next;
         Ok(())
+    }
+
+    /// Ends a transaction: cuts the level back to a full bucket. Otherwise a thief who comes right behind a large
+    /// deposit could leave with all of it.
+    ///
+    /// A program that cannot tell where its transaction ends has to call this right after every `credit`. A
+    /// deposit and a withdrawal in one transaction then no longer cancel out.
+    pub fn settle(&mut self, cfg: &Config) {
+        self.level = self.level.min(cfg.capacity(self.anchor));
     }
 
     /// Records an outflow and returns the part that may leave now. The rest has to wait.
@@ -122,7 +131,7 @@ impl Meter {
     /// Switches from `old` to `new`. A stricter limit applies in the same second.
     pub fn reconfigure(&mut self, old: &Config, new: &Config, now: u64) -> Result<(), Error> {
         self.advance(old, now)?;
-        self.level = self.level.min(new.capacity(self.anchor));
+        self.settle(new);
         Ok(())
     }
 }

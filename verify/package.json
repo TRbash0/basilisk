@@ -1,6 +1,6 @@
 {
   "name": "@basilisk/verify",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Is the code on chain the code in this repository? Compares deployed bytecode with a build artifact.",
   "license": "MIT",
   "type": "module",

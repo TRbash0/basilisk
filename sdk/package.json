@@ -1,6 +1,6 @@
 {
   "name": "@basilisk/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read a Basilisk instance and predict what an exit will do before you send it.",
   "license": "MIT",
   "type": "module",

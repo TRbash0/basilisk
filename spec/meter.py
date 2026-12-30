@@ -37,7 +37,12 @@ def advance(s: State, cfg: Config, now: int) -> None:
 def inflow(s: State, cfg: Config, now: int, amount: int) -> None:
     advance(s, cfg, now)
     s.tracked += amount
-    s.level += amount
+    s.level += amount  # may be above the capacity until the transaction ends
+
+
+def settle(s: State, cfg: Config) -> None:
+    """Ends a transaction."""
+    s.level = min(s.level, capacity(cfg, s.anchor))
 
 
 def outflow(s: State, cfg: Config, now: int, amount: int, calm: bool) -> int:
@@ -56,4 +61,4 @@ def restore(s: State, cfg: Config, now: int, amount: int) -> None:
 
 def reconfigure(s: State, old: Config, new: Config, now: int) -> None:
     advance(s, old, now)
-    s.level = min(s.level, capacity(new, s.anchor))
+    settle(s, new)

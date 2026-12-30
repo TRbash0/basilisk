@@ -49,11 +49,16 @@ test("the SDK predicts what the contract does", async () => {
 });
 
 test("a robbery: the thief gets the limit, the alarm names the claim, the rest comes back", async () => {
-  const { send, wait, balance, watch, sdk, mallory, guardian, owner, basilisk, abi, vault, vaultAbi } = s;
+  const { send, sendTogether, wait, balance, watch, sdk, alice, mallory, guardian, owner } = s;
+  const { basilisk, abi, vault, vaultAbi, token, tokenAbi } = s;
   await wait(DAY);
+  await send(alice, token, tokenAbi, "approve", [vault, e18(1_000)]);
   await send(mallory, vault, vaultAbi, "leak", [10n ** 36n]);
-  await send(mallory, vault, vaultAbi, "redeem", [10n ** 36n, mallory, mallory]);
-  assert.equal(await balance(mallory), e18(900)); // a tenth of the 9,000 that were left
+  await sendTogether( // the thief comes right behind an honest deposit
+    [alice, vault, vaultAbi, "deposit", [e18(1_000), alice]],
+    [mallory, vault, vaultAbi, "redeem", [10n ** 36n, mallory, mallory]],
+  );
+  assert.equal(await balance(mallory), e18(900)); // a tenth of the 9,000 that were there before
 
   const alarm = watch();
   assert.equal(alarm.status, 3);
